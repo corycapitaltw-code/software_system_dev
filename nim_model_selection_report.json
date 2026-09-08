@@ -1,0 +1,24 @@
+{
+  "timestamp": "2026-09-08 21:28:56",
+  "total_tested": 58,
+  "successful": 54,
+  "selected": [
+    "nvidia/llama-3.1-nemotron-ultra-253b-v1",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "mistralai/mistral-large-2-instruct",
+    "moonshotai/kimi-k3",
+    "deepseek-ai/deepseek-coder-6.7b-instruct",
+    "mistralai/codestral-22b-instruct-v0.1",
+    "openai/gpt-oss-20b",
+    "nvidia/nemotron-4-340b-instruct",
+    "microsoft/phi-3.5-moe-instruct",
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
+  ],
+  "failed": [
+    "deepseek-ai/deepseek-v4-flash-0731",
+    "deepseek-ai/deepseek-v4-pro-0813",
+    "meta/llama-3.2-90b-vision-instruct",
+    "mistralai/mistral-nemotron"
+  ],
+  "note": "metrics parsed from nim_discovery_run2.log; full-run crashed at cp950 summary print (fixed since)"
+}

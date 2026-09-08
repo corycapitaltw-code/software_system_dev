@@ -4,6 +4,8 @@ import yaml
 import json
 import sqlite3
 import requests
+import time
+import argparse
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from typing import Dict, Any, List, Optional
@@ -11,7 +13,8 @@ from pathlib import Path
 from dataclasses import dataclass
 
 # ===================== 載入環境變數 =====================
-load_dotenv()
+# override=True: 以 .env 為準，避免殘留的系統環境變數蓋掉最新 failover 設定
+load_dotenv(override=True)
 
 # ===================== Free Claude Code (FCC) Proxy 設定（本機服務，無外部網路呼叫） =====================
 # FCC（free-claude-code）以 fcc-server 啟動後，預設監聽 http://127.0.0.1:8082
@@ -29,6 +32,7 @@ FCC_FAILOVER_MODELS = [
 ]
 FCC_RETRIES = int(os.getenv("FCC_RETRIES", "2"))
 FCC_MAX_TOKENS = int(os.getenv("FCC_MAX_TOKENS", "8192"))
+FCC_REQUEST_TIMEOUT = int(os.getenv("FCC_REQUEST_TIMEOUT", "30"))
 
 DB_PATH = os.getenv("DB_PATH", "./db/se_agent.db")
 QUALITY_THRESHOLD = float(os.getenv("QUALITY_THRESHOLD", 70))
@@ -61,6 +65,7 @@ def call_anthropic_messages(system_prompt: str, user_msg: str, max_tokens: Optio
     """呼叫本機FCC的Anthropic /v1/messages端點，完全本地服務，無外部網路。
     內建模型failover：依 FCC_MODEL -> FCC_FAILOVER_MODELS 順序嘗試，
     每個模型重試 FCC_RETRIES 次；全部失敗才 raise RuntimeError。
+    包含指數退避重試與速率限流處理。
     """
     if max_tokens is None:
         max_tokens = FCC_MAX_TOKENS
@@ -72,8 +77,10 @@ def call_anthropic_messages(system_prompt: str, user_msg: str, max_tokens: Optio
     model_chain = [FCC_MODEL] + [m for m in FCC_FAILOVER_MODELS if m != FCC_MODEL]
     last_err: str = "unknown"
 
-    for model in model_chain:
+    for model_idx, model in enumerate(model_chain):
         for attempt in range(1, FCC_RETRIES + 1):
+            # 指數退避：2^(attempt-1) 秒，上限 30 秒
+            backoff_seconds = min(2 ** (attempt - 1), 30)
             payload = {
                 "model": model,
                 "max_tokens": max_tokens,
@@ -81,32 +88,47 @@ def call_anthropic_messages(system_prompt: str, user_msg: str, max_tokens: Optio
                 "messages": [{"role": "user", "content": user_msg}],
             }
             try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=(10, 600))
+                resp = requests.post(url, headers=headers, json=payload, timeout=(10, FCC_REQUEST_TIMEOUT))
             except requests.RequestException as exc:
                 last_err = f"{model} #{attempt}: {type(exc).__name__}: {exc}"
-                print(f"[FCC] 呼叫失敗，將重試/換模型 -> {last_err}")
+                print(f"[FCC] 呼叫失敗，{backoff_seconds}s 後重試/換模型 -> {last_err}")
+                time.sleep(backoff_seconds)
                 continue
             if resp.status_code >= 400:
                 last_err = f"{model} #{attempt}: HTTP {resp.status_code} {resp.text[:200]}"
-                print(f"[FCC] 呼叫失敗，將重試/換模型 -> {last_err}")
+                print(f"[FCC] 呼叫失敗，{backoff_seconds}s 後重試/換模型 -> {last_err}")
+                time.sleep(backoff_seconds)
                 continue
-            if "Provider API request failed" in resp.text:
-                last_err = f"{model} #{attempt}: 上游 provider 錯誤"
-                print(f"[FCC] 呼叫失敗，將重試/換模型 -> {last_err}")
+            if "Provider API request failed" in resp.text or "rate limit" in resp.text.lower():
+                last_err = f"{model} #{attempt}: 上游 provider 錯誤/限流"
+                print(f"[FCC] 呼叫失敗 (限流)，{backoff_seconds}s 後重試/換模型 -> {last_err}")
+                # 针對速率限流，額外等待 10-30 秒
+                extra_wait = 10 + (model_idx * 5)
+                print(f"[FCC] 預額外等待 {extra_wait}s 後繼續下一輪嘗試")
+                time.sleep(extra_wait)
                 continue
             try:
                 text = _parse_anthropic_response(resp.text)
             except (json.JSONDecodeError, ValueError) as exc:
                 last_err = f"{model} #{attempt}: 回應解析失敗 {type(exc).__name__}: {exc}"
-                print(f"[FCC] 呼叫失敗，將重試/換模型 -> {last_err}")
+                print(f"[FCC] 呼叫失敗，{backoff_seconds}s 後重試/換模型 -> {last_err}")
+                time.sleep(backoff_seconds)
                 continue
             if not text:
                 last_err = f"{model} #{attempt}: 空回應"
-                print(f"[FCC] 呼叫失敗，將重試/換模型 -> {last_err}")
+                print(f"[FCC] 呼叫失敗，{backoff_seconds}s 後重試/換模型 -> {last_err}")
+                time.sleep(backoff_seconds)
                 continue
             if model != FCC_MODEL:
                 print(f"[FCC] 已自動切換至備援模型: {model}")
             return text
+
+        # 模型嘗試完畢未成功，在切換下一個模型前額外等待
+        if model_idx < len(model_chain) - 1:
+            transition_wait = 5 + (model_idx * 3)
+            print(f"[FCC] 模型 {model} 已嘗試 FCC_RETRIES 次，{transition_wait}s 後嘗試下一模型")
+            time.sleep(transition_wait)
+
     raise RuntimeError(f"FCC 所有模型（{model_chain}）皆失敗，最後錯誤: {last_err}")
 
 
@@ -492,26 +514,33 @@ def execute_skill(skill: SkillDef, project_context: Dict, previous_artifacts: Li
         "previous_artifacts": prev_payload
     }, ensure_ascii=False, indent=2)
 
-    raw_text = call_anthropic_messages(system_prompt, user_msg)
-    try:
-        parsed = parse_llm_json(raw_text)
-    except ValueError as e:
-        print(f"[execute_skill] JSON解析失敗（疑似截斷或格式錯誤），以max_tokens={FCC_MAX_TOKENS*2}重試一次: {str(e)[:100]}...")
-        system_prompt_retry = system_prompt + "\n注意：輸出空間有限，請精簡內容（每個清單最多5項、描述一句話），確保JSON完整閉合。"
-        raw_text = call_anthropic_messages(system_prompt_retry, user_msg, max_tokens=FCC_MAX_TOKENS * 2)
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        raw_text = call_anthropic_messages(system_prompt, user_msg)
         try:
             parsed = parse_llm_json(raw_text)
-        except ValueError as retry_e:
-            print(f"[execute_skill] 重試後仍然失敗: {str(retry_e)[:200]}")
-            print(f"[execute_skill] 原始LLM輸出前500字符: {raw_text[:500]}")
-            parsed = {"artifact": {}, "unresolved_questions": [], "risk_list": [], "quality_score": 0}
-            quality_match = re.search(r'"quality_score"\s*:\s*(\d+(?:\.\d+)?)', raw_text)
-            if quality_match:
-                try:
-                    parsed["quality_score"] = float(quality_match.group(1))
-                    print(f"[execute_skill] 從原始文本中提取到quality_score: {parsed['quality_score']}")
-                except ValueError:
-                    pass
+
+            # 驗證內容是否為空 (Empty Artifact Validation)
+            if not parsed or (isinstance(parsed, dict) and not parsed.get("artifact")):
+                raise ValueError("LLM 回傳之 artifact 為空")
+
+        except ValueError as e:
+            if attempt == max_attempts:
+                print(f"[execute_skill] 達到最大嘗試次數 {max_attempts}，最終解析失敗: {str(e)[:100]}...")
+                parsed = {"artifact": {}, "unresolved_questions": [], "risk_list": [], "quality_score": 0}
+                # 嘗試從原始文本提取 quality_score
+                quality_match = re.search(r'"quality_score"\s*:\s*(\d+(?:\.\d+)?)', raw_text)
+                if quality_match:
+                    try:
+                        parsed["quality_score"] = float(quality_match.group(1))
+                    except ValueError:
+                        pass
+            else:
+                print(f"[execute_skill] 第 {attempt} 次嘗試失敗 ({str(e)[:100]})，準備重試...")
+                system_prompt = system_prompt + "\n注意：之前的輸出不完整或為空，請確保回傳完整的 JSON 結構且 artifact 欄位有實質內容。"
+                continue
+
+        break
 
     # 容錯：LLM 回傳非 dict（list / int / str）時，包裝成 dict 並把內容塞進 artifact
     if not isinstance(parsed, dict):
@@ -1005,22 +1034,45 @@ if __name__ == "__main__":
     import uuid
     init_db()
     wf = load_workflow_spec("workflow_spec.yaml")
-    run_uuid = str(uuid.uuid4())
-    print(f"啟動Workflow Run ID: {run_uuid}")
 
-    # ===== 這裡輸入你的專案初始資訊 =====
-    project_context = {
-        "project_name": "金融信用管理系統",
-        "team": "揚沛開發團隊",
-        "budget": 50000,
-        "compliance": ["個人資料保護規範"],
-        "non_functional_goals": {
-            "availability": "99.9%"
+    parser = argparse.ArgumentParser(description="Workflow Orchestrator")
+    parser.add_argument("--case", type=str, help="Case ID to run from test_cases.yaml (e.g., TC001)")
+    args = parser.parse_args()
+
+    run_uuid = str(uuid.uuid4())
+
+    # 決定 project_context 與 user_input
+    if args.case:
+        try:
+            with open("test_cases.yaml", "r", encoding="utf-8") as f:
+                cases_data = yaml.safe_load(f)
+                cases = cases_data.get("test_cases", [])
+                case = next((c for c in cases if c["case_id"] == args.case), None)
+                if not case:
+                    raise ValueError(f"找不到 Case ID: {args.case}")
+
+                project_context = case["project_context"]
+                user_input = case["user_prompt"]
+                print(f"載入測試案例 [{args.case}]: {case['name']}")
+        except Exception as e:
+            print(f"載入 test_cases.yaml 失敗: {e}")
+            sys.exit(1)
+    else:
+        # 預設初始資訊
+        project_context = {
+            "project_name": "金融信用管理系統",
+            "team": "揚沛開發團隊",
+            "budget": 50000,
+            "compliance": ["個人資料保護規範"],
+            "non_functional_goals": {
+                "availability": "99.9%"
+            }
         }
-    }
-    user_input = """
+        user_input = """
 開發一個金融信用管理系統，使用者可以輸入交易合約、查交易合約狀態，管理員可以審核交易合約，支援修改條件。
 """
+
+    print(f"啟動Workflow Run ID: {run_uuid}")
     # 啟動執行
     result_arts = run_workflow_with_monitoring(run_uuid, wf, project_context, user_input)
     print(f"本次Run共產出Artifact數量：{len(result_arts)}")

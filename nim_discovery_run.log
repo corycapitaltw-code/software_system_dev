@@ -1,0 +1,9 @@
+============================================================
+NIM Model Discovery & Testing Script
+============================================================
+
+=== NIM Model Discovery Starting ===
+Testing 58 model candidates
+Configuration: 3 retries per model, 512 max tokens
+
+[1/58] Testing: 01-ai/yi-large

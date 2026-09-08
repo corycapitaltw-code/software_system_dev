@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "C:\Shares\Coding\Assets\00 - software_system_dev\discover_nim_models.py", line 481, in <module>
+    exit_code = main()
+  File "C:\Shares\Coding\Assets\00 - software_system_dev\discover_nim_models.py", line 426, in main
+    print(f"\n\u2705 Selected {len(selected)} models for project use")
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'cp950' codec can't encode character '\u2705' in position 2: illegal multibyte sequence

@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>軟體工程全流程 AI Agent 系統設計開發與使用手冊</title>
+</head>
+<body style="font-family: Arial, 'Microsoft JhengHei', sans-serif; line-height: 1.25; color: #000000; background-color: #ffffff; padding: 20px;">
+
+<h1>軟體工程全流程 AI Agent 系統設計開發與使用手冊</h1>
+<p style="font-size: 1.1em; color: #555555;">版本：v1.0.0 | 系統架構：Harness AI Agent Workflow Pipeline (v0.2.0) | 適用對象：系統架構師、軟體工程師、DevOps 與資安評審人員</p>
+
+<h2>Gemini 觀點：架構整合與工程理性分析</h2>
+<p>本系統將原本散落於資料庫、軟體工程 Pipeline 與開發指令腳本中的概念進行了深度的重構與收斂。透過結合 <strong>Harness 執行控制框架</strong>、<strong>輕量化本地 LLM 服務 (Free Claude Code, FCC)</strong> 與 <strong>測試驅動開發 (TDD) 閉環機制</strong>，本架構成功地將抽象的軟體開發生命週期 (SDLC) 轉化為可定型、可審計、可自動化產出的資產鏈。系統的核心優勢在於將「規格產出」與「代碼轉譯」分層解耦：主流程專注於結構化風險與規範識別，而轉譯層與自動化腳本則確保最終成果可落地執行。</p>
+
+<h2>第一章：系統架構與設計理念</h2>
+
+<h3>1.1 架構總覽與核心原則</h3>
+<p>本系統實現完整的軟體開發生命週期 (SDLC)[cite: 1]，將每個工程階段封裝為獨立、低耦合、可複用的 AI Skill[cite: 1, 3]。全流程由 Harness 執行框架統一調度[cite: 3]，透過階段閘門 (AiGate) 與兩支橫切 Skill（資安合規、成本管控）進行全穿透式品質審查[cite: 1, 3]。所有階段產出的結構化 Artifact (JSON) 皆寫入 SQLite 資料庫 (artifacts table)[cite: 1]，作為開發歷程與文件自動產出的單一事實來源 (Single Source of Truth)[cite: 1]。</p>
+
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin-bottom: 15px; border: 1px solid #cccccc;">
+  <thead>
+    <tr style="background-color: #f2f2f2; text-align: left;">
+      <th style="padding: 8px;">設計原則</th>
+      <th style="padding: 8px;">說明與工程實現</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="padding: 8px;"><strong>單一職責 Skill</strong></td>
+      <td style="padding: 8px;">每個 Skill 僅負責單一階段或能力，輸入與輸出格式嚴格定型，無流程判斷邏輯[cite: 1, 3]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;"><strong>Artifact 連續流轉</strong></td>
+      <td style="padding: 8px;">上游 Artifact 作為 <code>previous_artifacts</code> 注入下游，確保需求、架構至測試的資訊連續性[cite: 1, 3]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;"><strong>AiGate 阻斷機制</strong></td>
+      <td style="padding: 8px;">階段出口必須同時滿足 <code>quality_score ≥ 70</code> 與無 <code>Critical/High</code> 阻斷問題才准予放行[cite: 1]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;"><strong>橫切穿透審查</strong></td>
+      <td style="padding: 8px;">資安合規與成本管控不設為單一尾端階段，而是在每個 Gate 自動並行執行[cite: 1, 3]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;"><strong>TDD 閉環與反饋</strong></td>
+      <td style="padding: 8px;">文件產出與腳本開發強制實行「需求 → 測試計畫 → 原始碼 → 測試執行 → 修復日誌」流程[cite: 1]。</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>1.2 系統架構圖</h3>
+<pre style="background-color: #f8f9fa; padding: 12px; border: 1px solid #eaecef; font-family: Consolas, monospace;">
++-----------------------------------------------------------------------------------+
+|                            SE Agent 協調核心 / User                               |
++-----------------------------------------------------------------------------------+
+                                          |
+                                          v
++-----------------------------------------------------------------------------------+
+|                          Harness 執行框架 (Control Layer)                          |
+|  - 全域 ProjectContext 持久化 (SQLite: db/se_agent.db)                             |
+|  - 階段 AiGate 閘門檢查 (Quality Threshold & Blocking Issues)                     |
+|  - 橫切審查並行調度 (skill_se_sec_compliance / skill_se_cost_control)              |
+|  - 人工審批 Hook (Pause / Resume Workflow)                                         |
++-----------------------------------------------------------------------------------+
+                                          |
+   +--------------------------------------+--------------------------------------+
+   | (SDLC 主流程管道 Flow)                                                      |
+   v                                                                             v
+[01.需求定義] -> [02.商業模型] -> [03.系統邊界] -> [04.技術方案] -> [05.資料設計] -> [06.程式實作]
+                                                                                 |
+   +-----------------------------------------------------------------------------+
+   v
+[07.測試驗證] -> [08.部署發布] -> [09.可觀測性] -> [10.回饋迭代] -> (可觸發 Loop 重新進入 01)
+   |
+   +---> [技能轉譯層: skill_code_renderer] -> 生成原始碼 / SQL / YAML -> 打包 ZIP 下載
+</pre>
+
+<h2>第二章：Pipeline 依賴鏈與 AiGate 閘門機制</h2>
+
+<h3>2.1 SDLC 階段 Skill 清單與依賴對照表</h3>
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin-bottom: 15px; border: 1px solid #cccccc;">
+  <thead>
+    <tr style="background-color: #f2f2f2; text-align: left;">
+      <th style="padding: 8px;">Stage 名稱</th>
+      <th style="padding: 8px;">Skill Identifier</th>
+      <th style="padding: 8px;">Artifact Type</th>
+      <th style="padding: 8px;">Gate 阻斷欄位</th>
+      <th style="padding: 8px;">Gate 放行條件</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="padding: 8px;">需求定義</td>
+      <td style="padding: 8px;">skill_se_requirement</td>
+      <td style="padding: 8px;">req_spec</td>
+      <td style="padding: 8px;">blocking_req_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">商業模型</td>
+      <td style="padding: 8px;">skill_se_business_model</td>
+      <td style="padding: 8px;">biz_spec</td>
+      <td style="padding: 8px;">blocking_biz_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">系統邊界定義</td>
+      <td style="padding: 8px;">skill_se_system_boundary</td>
+      <td style="padding: 8px;">boundary_spec</td>
+      <td style="padding: 8px;">blocking_boundary_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">系統架構設計</td>
+      <td style="padding: 8px;">skill_se_architecture</td>
+      <td style="padding: 8px;">arch_spec</td>
+      <td style="padding: 8px;">blocking_arch_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">技術詳細設計</td>
+      <td style="padding: 8px;">skill_se_tech_design</td>
+      <td style="padding: 8px;">tech_spec</td>
+      <td style="padding: 8px;">blocking_tech_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">資料狀態設計</td>
+      <td style="padding: 8px;">skill_se_data_state_design</td>
+      <td style="padding: 8px;">data_spec</td>
+      <td style="padding: 8px;">blocking_data_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">程式實作</td>
+      <td style="padding: 8px;">skill_se_code_implementation</td>
+      <td style="padding: 8px;">code_artifact</td>
+      <td style="padding: 8px;">blocking_code_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">程式碼轉譯 (新增)</td>
+      <td style="padding: 8px;">skill_code_renderer</td>
+      <td style="padding: 8px;">code_source_package</td>
+      <td style="padding: 8px;">blocking_render_issues</td>
+      <td style="padding: 8px;">無硬編碼憑證且 JSON 格式正確[cite: 2]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">測試驗證</td>
+      <td style="padding: 8px;">skill_se_test_validation</td>
+      <td style="padding: 8px;">test_spec</td>
+      <td style="padding: 8px;">blocking_test_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">部署發布</td>
+      <td style="padding: 8px;">skill_se_deployment</td>
+      <td style="padding: 8px;">deployment_spec</td>
+      <td style="padding: 8px;">blocking_deploy_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">可觀測性設計</td>
+      <td style="padding: 8px;">skill_se_observability</td>
+      <td style="padding: 8px;">observability_spec</td>
+      <td style="padding: 8px;">blocking_obs_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">回饋與迭代</td>
+      <td style="padding: 8px;">skill_se_feedback_iteration</td>
+      <td style="padding: 8px;">iteration_spec</td>
+      <td style="padding: 8px;">blocking_iter_issues</td>
+      <td style="padding: 8px;">Score ≥ 70 且阻斷陣列為空[cite: 1]</td>
+    </tr>
+    <tr style="background-color: #fafafa;">
+      <td style="padding: 8px;">橫切：資安合規</td>
+      <td style="padding: 8px;">skill_se_sec_compliance</td>
+      <td style="padding: 8px;">sec_audit_spec</td>
+      <td style="padding: 8px;">critical_vulnerabilities</td>
+      <td style="padding: 8px;">所有 Stage PostStep 並行檢測[cite: 1]</td>
+    </tr>
+    <tr style="background-color: #fafafa;">
+      <td style="padding: 8px;">橫切：成本管控</td>
+      <td style="padding: 8px;">skill_se_cost_control</td>
+      <td style="padding: 8px;">cost_audit_spec</td>
+      <td style="padding: 8px;">budget_exceeded</td>
+      <td style="padding: 8px;">所有 Stage PostStep 並行檢測[cite: 1]</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>2.2 數據介面與 Artifact Schema</h3>
+<p>所有 Skill 輸出的結構必須嚴格遵循以下固定 Schema[cite: 1]：</p>
+<pre style="background-color: #f8f9fa; padding: 12px; border: 1px solid #eaecef; font-family: Consolas, monospace;">
+{
+  "artifact": { ... },             // 各階段核心內容 (例如 req_spec, code_artifact)[cite: 1]
+  "unresolved_questions": [],      // 待澄清問題清單[cite: 1]
+  "risk_list": [],                 // 風險清單 (包含 Severity: Critical/High/Medium/Low)[cite: 1]
+  "quality_score": 85              // 品質評分數值 (0-100)[cite: 1]
+}
+</pre>
+
+<h2>第三章：自動化文件產生與工程轉譯腳本</h2>
+
+<h3>3.1 文件映射規範</h3>
+<p>系統自動讀取 SQLite 資料庫中的 <code>artifacts</code> 資料表[cite: 1]，並依照階段識別碼 (stage_id) 將結構化 JSON 轉譯為對應的設計文件[cite: 1]：</p>
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin-bottom: 15px; border: 1px solid #cccccc;">
+  <thead>
+    <tr style="background-color: #f2f2f2; text-align: left;">
+      <th style="padding: 8px;">Workflow 階段 (stage_id)</th>
+      <th style="padding: 8px;">產出檔案路徑</th>
+      <th style="padding: 8px;">文件主要內容</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td style="padding: 8px;">requirement</td><td style="padding: 8px;">docs/01_需求規格.md</td><td style="padding: 8px;">功能需求、非功能需求、使用者故事與驗收標準[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">business_model</td><td style="padding: 8px;">docs/02_業務模型.md</td><td style="padding: 8px;">參與者、價值流、收入成本模型[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">system_boundary</td><td style="padding: 8px;">docs/03_C4_Context.md</td><td style="padding: 8px;">C4 Context 圖形說明與系統整合邊界[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">tech_design</td><td style="padding: 8px;">docs/04_技術方案與ADR.md</td><td style="padding: 8px;">技術選型、模組架構與決策紀錄 (ADR)[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">data_state_design</td><td style="padding: 8px;">docs/05_資料與狀態設計.md</td><td style="padding: 8px;">ER 圖、狀態機模型與資料字典[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">code_implementation</td><td style="padding: 8px;">docs/06_實作說明.md</td><td style="padding: 8px;">專案結構、API Endpoint 與關鍵類別模組[cite: 1, 2]</td></tr>
+    <tr><td style="padding: 8px;">test_validation</td><td style="padding: 8px;">docs/07_測試計畫.md</td><td style="padding: 8px;">測試案例、單元/整合測試計畫與覆蓋率目標[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">deployment</td><td style="padding: 8px;">docs/08_部署手冊.md</td><td style="padding: 8px;">環境配置、容器化設定與滾動更新步驟[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">observability</td><td style="padding: 8px;">docs/09_可觀測性設計.md</td><td style="padding: 8px;">Metrics、Logs、Trace 警報規則與儀表板規格[cite: 1]</td></tr>
+    <tr><td style="padding: 8px;">feedback_iteration</td><td style="padding: 8px;">docs/10_迴饋與待辦清單.md</td><td style="padding: 8px;">已知問題、風險清單與下一版本里程碑[cite: 1]</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 文件產生器核心實作 (doc_generator.py)</h3>
+<p>以下腳本依循 <code>my-code-standard</code> 的閉環邏輯[cite: 1]，讀取資料庫 Artifact 並寫入 Markdown 文件[cite: 1]：</p>
+<pre style="background-color: #f8f9fa; padding: 12px; border: 1px solid #eaecef; font-family: Consolas, monospace;">
+import json
+import os
+import pathlib
+import sqlite3
+import re
+from typing import List, Dict, Any
+
+DB_PATH = os.getenv("DB_PATH", "./db/se_agent.db")
+OUTPUT_DIR = "docs"
+
+def _safe_filename(title: str) -> str:
+    return re.sub(r'[\/*?:"<>|]', "", title).strip().replace(" ", "_")
+
+def load_artifacts(run_id: str) -> List[Dict]:
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    rows = cur.execute(
+        "SELECT skill_id, stage_id, payload FROM artifacts WHERE run_id=? ORDER BY id",
+        (run_id,)
+    ).fetchall()
+    conn.close()
+    arts = []
+    for skill_id, stage_id, payload in rows:
+        data = json.loads(payload)
+        data.update({"skill_id": skill_id, "stage_id": stage_id})
+        arts.append(data)
+    return arts
+
+def _stage_to_file(stage_id: str) -> str:
+    mapping = {
+        "requirement": "01_需求規格.md",
+        "business_model": "02_業務模型.md",
+        "system_boundary": "03_C4_Context.md",
+        "tech_design": "04_技術方案與ADR.md",
+        "data_state_design": "05_資料與狀態設計.md",
+        "code_implementation": "06_實作說明.md",
+        "test_validation": "07_測試計畫.md",
+        "deployment": "08_部署手冊.md",
+        "observability": "09_可觀測性設計.md",
+        "feedback_iteration": "10_迴饋與待辦清單.md",
+    }
+    return mapping.get(stage_id, f"{stage_id}.md")
+
+def generate_docs(run_id: str, output_dir: str = OUTPUT_DIR) -> Dict[str, Any]:
+    pathlib.Path(output_dir).mkdir(parents=True, exist_ok=True)
+    arts = load_artifacts(run_id)
+    generated = []
+    
+    for art in arts:
+        stage = art.get("stage_id", "unknown")
+        fname = _stage_to_file(stage)
+        fpath = os.path.join(output_dir, fname)
+        lines = []
+        
+        # 1. 品質評分儀表板
+        q = art.get("quality_score", 0)
+        if q < 70:
+            lines.append("⚠️ **警告：品質分數未達標準門檻 (70分)**\n")
+        lines.append(f"# 階段產出文件 ({stage})\n")
+        lines.append(f"## 品質分數：{q}/100\n")
+        
+        # 2. 核心 Artifact 轉譯
+        artifact = art.get("artifact", {})
+        lines.append("### 核心內容規格")
+        lines.append("```json")
+        lines.append(json.dumps(artifact, ensure_ascii=False, indent=2))
+        lines.append("```\n")
+        
+        # 3. 未解決問題
+        uq = art.get("unresolved_questions", [])
+        if uq:
+            lines.append("### 未解決問題")
+            for item in uq:
+                lines.append(f"- {item}")
+            lines.append("")
+            
+        # 4. 風險清單
+        rl = art.get("risk_list", [])
+        if rl:
+            lines.append("### 風險與處置項目")
+            for item in rl:
+                lines.append(f"- {item}")
+            lines.append("")
+            
+        with open(fpath, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+        generated.append(fpath)
+        
+    avg_score = sum(a.get('quality_score', 0) for a in arts) / len(arts) if arts else 0
+    return {"generated_files": generated, "summary": f"成功產出 {len(generated)} 份文件，平均品質分數 {avg_score:.1f}"}
+</pre>
+
+<h3>3.3 測試腳本與驗證計畫 (test_doc_generator.py)</h3>
+<p>採用 pytest 撰寫自動化測試腳本，驗證文件產生邏輯與 DB 提取流程[cite: 1]：</p>
+<pre style="background-color: #f8f9fa; padding: 12px; border: 1px solid #eaecef; font-family: Consolas, monospace;">
+import json
+import os
+import pathlib
+import sqlite3
+from doc_generator import generate_docs
+
+def test_generate_docs_flow(tmp_path):
+    db_dir = tmp_path / "db"
+    db_dir.mkdir()
+    db_path = db_dir / "se_agent.db"
+    
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.executescript("""
+    CREATE TABLE artifacts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT,
+        skill_id TEXT,
+        stage_id TEXT,
+        payload TEXT
+    );
+    """)
+    
+    fake_art = {
+        "artifact": {"modules": ["auth", "report"]},
+        "unresolved_questions": ["MFA 驗證超時時間設定"],
+        "risk_list": ["硬編碼憑證風險"],
+        "quality_score": 85
+    }
+    cur.execute(
+        "INSERT INTO artifacts(run_id, skill_id, stage_id, payload) VALUES (?,?,?,?)",
+        ("test-run-001", "skill_se_code_implementation", "code_implementation", json.dumps(fake_art))
+    )
+    conn.commit()
+    conn.close()
+    
+    os.environ["DB_PATH"] = str(db_path)
+    out_dir = tmp_path / "docs"
+    res = generate_docs("test-run-001", str(out_dir))
+    
+    assert len(res["generated_files"]) == 1
+    content = pathlib.Path(res["generated_files"][0]).read_text(encoding="utf-8")
+    assert "品質分數：85/100" in content
+    assert "auth" in content
+    assert "硬編碼憑證風險" in content
+</pre>
+
+<h2>第四章：使用者與維運手冊</h2>
+
+<h3>4.1 環境配置與步驟說明</h3>
+<ol>
+  <li><strong>建立環境變數 (.env)：</strong>
+<pre style="background-color: #f8f9fa; padding: 8px; border: 1px solid #eaecef;">
+FCC_BASE_URL=http://127.0.0.1:8082
+FCC_API_KEY=freecc
+FCC_MODEL=claude-sonnet-4-20250514
+DB_PATH=./db/se_agent.db
+QUALITY_THRESHOLD=70
+</pre>
+  </li>
+  <li><strong>啟動本地 Free Claude Code (FCC) 服務：</strong>
+<pre style="background-color: #f8f9fa; padding: 8px; border: 1px solid #eaecef;">
+# 啟動語句（確定本機監聽於 8082 Port）
+fcc-server
+</pre>
+  </li>
+  <li><strong>執行 Agent Workflow Pipeline：</strong>
+<pre style="background-color: #f8f9fa; padding: 8px; border: 1px solid #eaecef;">
+python main.py
+</pre>
+  </li>
+  <li><strong>執行 TDD 文件自動化產生：</strong>
+<pre style="background-color: #f8f9fa; padding: 8px; border: 1px solid #eaecef;">
+python -m pytest test_doc_generator.py
+python -m doc_generator <your_run_id>
+</pre>
+  </li>
+</ol>
+
+<h3>4.2 Streamlit 原始碼預覽與打包下載面板整合</h3>
+<p>在前端面板 (<code>streamlit_app.py</code>) 中嵌入以下模組，實現程式碼線上預覽與 ZIP 套件下載[cite: 2, 3]：</p>
+<pre style="background-color: #f8f9fa; padding: 12px; border: 1px solid #eaecef; font-family: Consolas, monospace;">
+import streamlit as st
+import zipfile
+from io import BytesIO
+
+def package_source_zip(generated_files: list) -> BytesIO:
+    zip_buffer = BytesIO()
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        for item in generated_files:
+            zf.writestr(item["file_path"], item["content"])
+    zip_buffer.seek(0)
+    return zip_buffer
+
+def get_code_language(file_path: str) -> str:
+    ext = file_path.lower().split(".")[-1]
+    lang_map = {"py": "python", "js": "javascript", "sql": "sql", "yaml": "yaml", "json": "json", "md": "markdown"}
+    return lang_map.get(ext, "text")
+
+def render_code_renderer_panel(run_data):
+    st.subheader("📦 程式碼套件與檔案管理")
+    code_render_stage = next((s for s in run_data["stages"] if s["skill_id"] == "skill_code_renderer"), None)
+    
+    if not code_render_stage:
+        st.info("尚未執行 skill_code_renderer 階段。")
+        return
+        
+    if code_render_stage["status"] != "completed":
+        st.warning(f"當前階段狀態為：{code_render_stage['status']}，暫無法預覽。")
+        return
+
+    artifact = code_render_stage.get("artifact", {})
+    generated_files = artifact.get("generated_files", [])
+    
+    st.write(f"共計產生 {len(generated_files)} 個可執行檔案。")
+    file_path_list = [f["file_path"] for f in generated_files]
+    selected_fp = st.selectbox("請選擇預覽檔案", options=file_path_list)
+    
+    selected_file = next((f for f in generated_files if f["file_path"] == selected_fp), None)
+    if selected_file:
+        lang = get_code_language(selected_fp)
+        st.code(selected_file["content"], language=lang, line_numbers=True)
+        
+    st.divider()
+    zip_buf = package_source_zip(generated_files)
+    st.download_button(
+        label="📥 下載完整程式碼套件 (ZIP)",
+        data=zip_buf,
+        file_name="source_package.zip",
+        mime="application/zip",
+        type="primary"
+    )
+</pre>
+
+<h3>4.3 故障排除與審計對策 (Troubleshooting)</h3>
+<table border="1" cellpadding="8" cellspacing="0" style="border-collapse: collapse; width: 100%; margin-bottom: 15px; border: 1px solid #cccccc;">
+  <thead>
+    <tr style="background-color: #f2f2f2; text-align: left;">
+      <th style="padding: 8px;">異常現象</th>
+      <th style="padding: 8px;">可能原因</th>
+      <th style="padding: 8px;">處置步驟與排查說明</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="padding: 8px;"><code>Skill id xxx not found</code></td>
+      <td style="padding: 8px;"><code>skills/</code> 資料夾缺少 YAML 或標籤不匹配[cite: 1]</td>
+      <td style="padding: 8px;">檢查 YAML 檔案中 <code>meta.id</code> 是否與主腳本呼叫之 Identifier 完全相同[cite: 1]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;"><code>Connection Refused (8082)</code></td>
+      <td style="padding: 8px;">本地 FCC 服務未啟動[cite: 1]</td>
+      <td style="padding: 8px;">開啟獨立終端機執行 <code>fcc-server</code> 並確認 Listening 日誌顯示正常[cite: 1]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;"><code>GatePause Exceptions</code></td>
+      <td style="padding: 8px;">品質分數低於 70 或發現 Critical 漏洞[cite: 1, 2]</td>
+      <td style="padding: 8px;">檢視 <code>risk_list</code> 與 <code>unresolved_questions</code>，透過 CLI 人工執行 approve 或 rerun[cite: 1, 2]。</td>
+    </tr>
+    <tr>
+      <td style="padding: 8px;">JSON 轉譯解析失敗</td>
+      <td style="padding: 8px;">LLM 輸出長度截斷或包含 Markdown 標記[cite: 1, 2]</td>
+      <td style="padding: 8px;">調高 <code>FCC_MAX_TOKENS</code> 設定值，並確認已啟用系統內建之重試機制[cite: 1, 2]。</td>
+    </tr>
+  </tbody>
+</table>
+
+</body>
+</html>

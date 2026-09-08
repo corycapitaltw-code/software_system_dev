@@ -1,0 +1,131 @@
+============================================================
+NIM Model Discovery & Testing Script
+============================================================
+
+=== NIM Model Discovery Starting ===
+Testing 58 model candidates
+Configuration: 3 retries per model, 512 max tokens
+
+[1/58] Testing: 01-ai/yi-large
+  Result: PASS (3/3 successes)
+[2/58] Testing: adept/fuyu-8b
+  Result: PASS (3/3 successes)
+[3/58] Testing: ai21labs/jamba-1.5-large-instruct
+  Result: PASS (3/3 successes)
+[4/58] Testing: aisingapore/sea-lion-7b-instruct
+  Result: PASS (3/3 successes)
+[5/58] Testing: bigcode/starcoder2-15b
+  Result: PASS (3/3 successes)
+[6/58] Testing: databricks/dbrx-instruct
+  Result: PASS (3/3 successes)
+[7/58] Testing: deepseek-ai/deepseek-coder-6.7b-instruct
+  Result: PASS (3/3 successes)
+[8/58] Testing: deepseek-ai/deepseek-v4-flash-0731
+  Result: FAIL (0/3 successes)
+[9/58] Testing: deepseek-ai/deepseek-v4-pro-0813
+  Result: FAIL (0/3 successes)
+[10/58] Testing: google/codegemma-1.1-7b
+  Result: PASS (3/3 successes)
+[11/58] Testing: google/codegemma-7b
+  Result: PASS (3/3 successes)
+[12/58] Testing: google/diffusiongemma-26b-a4b-it
+  Result: PASS (3/3 successes)
+[13/58] Testing: google/gemma-2b
+  Result: PASS (3/3 successes)
+[14/58] Testing: google/gemma-3-12b-it
+  Result: PASS (3/3 successes)
+[15/58] Testing: google/gemma-3-4b-it
+  Result: PASS (3/3 successes)
+[16/58] Testing: google/gemma-4-31b-it
+  Result: PASS (1/3 successes)
+[17/58] Testing: google/recurrentgemma-2b
+  Result: PASS (3/3 successes)
+[18/58] Testing: ibm/granite-3.0-3b-a800m-instruct
+  Result: PASS (3/3 successes)
+[19/58] Testing: ibm/granite-3.0-8b-instruct
+  Result: PASS (3/3 successes)
+[20/58] Testing: ibm/granite-34b-code-instruct
+  Result: PASS (3/3 successes)
+[21/58] Testing: ibm/granite-8b-code-instruct
+  Result: PASS (3/3 successes)
+[22/58] Testing: meta/codellama-70b
+  Result: PASS (3/3 successes)
+[23/58] Testing: meta/llama2-70b
+  Result: PASS (3/3 successes)
+[24/58] Testing: meta/llama-3.2-11b-vision-instruct
+  Result: PASS (3/3 successes)
+[25/58] Testing: meta/llama-3.2-90b-vision-instruct
+  Result: FAIL (0/3 successes)
+[26/58] Testing: meta/muse-glimmer-30b
+  Result: PASS (3/3 successes)
+[27/58] Testing: microsoft/phi-3.5-moe-instruct
+  Result: PASS (3/3 successes)
+[28/58] Testing: microsoft/phi-3-vision-128k-instruct
+  Result: PASS (3/3 successes)
+[29/58] Testing: minimaxai/minimax-m3
+  Result: PASS (2/3 successes)
+[30/58] Testing: mistralai/codestral-22b-instruct-v0.1
+  Result: PASS (3/3 successes)
+[31/58] Testing: mistralai/mistral-7b-instruct-v0.3
+  Result: PASS (3/3 successes)
+[32/58] Testing: mistralai/mistral-large
+  Result: PASS (3/3 successes)
+[33/58] Testing: mistralai/mistral-large-2-instruct
+  Result: PASS (3/3 successes)
+[34/58] Testing: mistralai/mistral-nemotron
+  Result: FAIL (0/3 successes)
+[35/58] Testing: mistralai/mixtral-8x22b-v0.1
+  Result: PASS (3/3 successes)
+[36/58] Testing: moonshotai/kimi-k2.6
+  Result: PASS (3/3 successes)
+[37/58] Testing: moonshotai/kimi-k3
+  Result: PASS (3/3 successes)
+[38/58] Testing: nvidia/cosmos-reason2-8b
+  Result: PASS (3/3 successes)
+[39/58] Testing: nvidia/llama-3.1-nemotron-51b-instruct
+  Result: PASS (3/3 successes)
+[40/58] Testing: nvidia/llama-3.1-nemotron-70b-instruct
+  Result: PASS (2/3 successes)
+[41/58] Testing: nvidia/llama-3.1-nemotron-ultra-253b-v1
+  Result: PASS (3/3 successes)
+[42/58] Testing: nvidia/llama3-chatqa-1.5-70b
+  Result: PASS (3/3 successes)
+[43/58] Testing: nvidia/mistral-nemo-minitron-8b-8k-instruct
+  Result: PASS (3/3 successes)
+[44/58] Testing: nvidia/nemotron-3.5-lightning-30b-a3b
+  Result: PASS (3/3 successes)
+[45/58] Testing: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning
+  Result: PASS (3/3 successes)
+[46/58] Testing: nvidia/nemotron-3-super-120b-a12b
+  Result: PASS (3/3 successes)
+[47/58] Testing: nvidia/nemotron-3-ultra-550b-a55b
+  Result: PASS (3/3 successes)
+[48/58] Testing: nvidia/nemotron-4-340b-instruct
+  Result: PASS (3/3 successes)
+[49/58] Testing: nvidia/nemotron-nano-3-30b-a3b
+  Result: PASS (3/3 successes)
+[50/58] Testing: nvidia/vila
+  Result: PASS (3/3 successes)
+[51/58] Testing: nv-mistralai/mistral-nemo-12b-instruct
+  Result: PASS (3/3 successes)
+[52/58] Testing: openai/gpt-oss-20b
+  Result: PASS (3/3 successes)
+[53/58] Testing: poolside/laguna-xs-2.1
+  Result: PASS (3/3 successes)
+[54/58] Testing: writer/palmyra-creative-122b
+  Result: PASS (3/3 successes)
+[55/58] Testing: writer/palmyra-fin-70b-32k
+  Result: PASS (3/3 successes)
+[56/58] Testing: writer/palmyra-med-70b
+  Result: PASS (3/3 successes)
+[57/58] Testing: writer/palmyra-med-70b-32k
+  Result: PASS (3/3 successes)
+[58/58] Testing: zyphra/zamba2-7b-instruct
+  Result: PASS (3/3 successes)
+
+=== Discovery Complete ===
+Successful models: 54
+Selected top 10: ['01-ai/yi-large', 'adept/fuyu-8b', 'ai21labs/jamba-1.5-large-instruct', 'aisingapore/sea-lion-7b-instruct', 'bigcode/starcoder2-15b', 'databricks/dbrx-instruct', 'deepseek-ai/deepseek-coder-6.7b-instruct', 'google/codegemma-1.1-7b', 'google/codegemma-7b', 'google/diffusiongemma-26b-a4b-it']
+Failed models: 4
+
+! Unexpected error: 'cp950' codec can't encode character '\u2705' in position 2: illegal multibyte sequence
